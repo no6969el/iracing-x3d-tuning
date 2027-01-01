@@ -12,6 +12,9 @@ on:
       - ".github/workflows/vr-res-preview.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -25,7 +28,7 @@ jobs:
         run: cmake --build tools/vr-res-preview/build --config Release --parallel
 
       - name: Smoke
-        run: tools/vr-res-preview/build/bin/Release/vr-res-preview.exe --smoke
+        run: tools/vr-res-preview/build/bin/Release/vr-res-preview.exe --screenshots
 
       - name: Stage
         shell: pwsh
@@ -37,10 +40,73 @@ jobs:
           Copy-Item "$bin/vr-res-preview.exe" $stage
           Copy-Item "tools/vr-res-preview/README.md" $stage
           Get-ChildItem $bin -Filter *.dll -ErrorAction SilentlyContinue | Copy-Item -Destination $stage
+          Copy-Item LICENSE "$stage/LICENSE.txt"
+          $xr = "tools/vr-res-preview/build/_deps/openxr-src"
+          Get-ChildItem $xr -File | Where-Object { $_.Name -match '^(LICENSE|NOTICE)(\.|$)' } | ForEach-Object {
+            Copy-Item $_.FullName "$stage/OpenXR-$($_.Name).txt"
+          }
           Get-ChildItem $stage | Format-Table Name, Length
+
+      - name: Package and capture
+        shell: pwsh
+        run: |
+          $bin = "tools/vr-res-preview/build/bin/Release"
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          Compress-Archive -Path dist/vr-res-preview-win64/* -DestinationPath release-assets/vr-res-preview-win64.zip
+          $hash = (Get-FileHash release-assets/vr-res-preview-win64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  vr-res-preview-win64.zip" | Set-Content release-assets/vr-res-preview-win64.zip.sha256 -Encoding ascii
+          Add-Type -AssemblyName System.Drawing
+          foreach ($scene in @("sharpness", "charts", "track")) {
+            $bmp = Get-Item "$bin/vr-preview-$scene.bmp"
+            $image = [System.Drawing.Image]::FromFile($bmp.FullName)
+            try {
+              if ($image.Width -ne 1600 -or $image.Height -ne 1000) { throw "Unexpected capture dimensions" }
+              $image.Save((Join-Path (Resolve-Path release-assets) "vr-preview-$scene.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally { $image.Dispose() }
+          }
+          Expand-Archive release-assets/vr-res-preview-win64.zip -DestinationPath package-check
+          if (-not (Test-Path package-check/vr-res-preview.exe)) { throw "Archive does not launch from dist" }
+          & package-check/vr-res-preview.exe --smoke
+          if ($LASTEXITCODE -ne 0) { throw "Packaged executable smoke failed" }
 
       - uses: actions/upload-artifact@v4
         with:
           name: vr-res-preview-win64
           path: dist/vr-res-preview-win64/
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vr-preview-release-assets
+          path: release-assets/
+          if-no-files-found: error
+
+  publish-v3-4-0:
+    # One release only; PR builds never hold a write token. If the published
+    # tag already exists, later builds leave it and its assets untouched.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vr-preview-release-assets
+          path: release-assets
+      - name: Publish the verified Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if gh release view v3.4.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v3.4.0 already released; leaving it unchanged."
+            exit 0
+          fi
+          cd release-assets
+          sha256sum -c vr-res-preview-win64.zip.sha256
+          gh release create v3.4.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "v3.4.0 | VR Resolution Preview + SteamVR Frame Timing" \
+            --notes "Compare VR clarity and MSAA in a standalone OpenXR test scene before changing your game. Download the free Windows x64 ZIP, extract it, start SteamVR as your OpenXR runtime, then launch vr-res-preview.exe. Includes the actual offscreen renderer captures, checksum and the kit's v3.4.0 SteamVR timing update. Windows software-rendered smoke and archive checks passed; live headset performance is not benchmarked by CI. Full guide: https://no6969el.github.io/iracing-x3d-tuning/vr-preview.html" \
+            vr-res-preview-win64.zip vr-res-preview-win64.zip.sha256 \
+            vr-preview-sharpness.png vr-preview-charts.png vr-preview-track.png
