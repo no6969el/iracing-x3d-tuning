@@ -13,6 +13,12 @@ The scale uses the same rule as SteamVR: the percent counts **pixels**, and the 
 
 On a 3840x3840-per-eye micro-OLED headset, iRacing at SteamVR 100% renders about **4184x3256** per eye. This app's 100% is the OpenXR recommended swapchain at the current SteamVR slider. With this program's per-app SteamVR setting left at 100%, the number in the headset is the real scale. 300% of 4184x3256 is about **7248x5640** per eye.
 
+## Download
+
+[**Windows x64 ZIP**](https://github.com/no6969el/iracing-x3d-tuning/releases/download/v3.4.0/vr-res-preview-win64.zip) · [Product page and screenshots](https://no6969el.github.io/iracing-x3d-tuning/vr-preview.html) · [Release notes and SHA-256](https://github.com/no6969el/iracing-x3d-tuning/releases/tag/v3.4.0)
+
+Extract anywhere, keeping the executable and any DLLs together. No GitHub account is required.
+
 ## Run it
 
 1. Install SteamVR and set it as the active OpenXR runtime (SteamVR Settings, OpenXR). Leave any vendor OpenXR runtime switched off.
@@ -28,7 +34,7 @@ If a preset or MSAA level does not fit in GPU memory, the app goes back to the l
 
 SteamVR pauses the app (no frames) while the headset is in standby. Wear it, or keep it moving, while testing.
 
-The Windows build is the `vr-res-preview-win64` artifact on the [VR resolution preview](https://github.com/no6969el/iracing-x3d-tuning/actions/workflows/vr-res-preview.yml) workflow. Unzip it so `vr-res-preview.exe` is in `tools\vr-res-preview\dist\`. The dashboard looks there.
+To use the tuning-kit menu, unzip the release package so `vr-res-preview.exe` is in `tools\vr-res-preview\dist\`. The dashboard looks there.
 
 The first launch downloads a CC0 8K HDRI (Poly Haven, "Kloofendal 48d Partly Cloudy", about 75 MB) into `cache` next to the exe. Until that finishes, the sky is procedural and the test patterns are already up. `--sky 16k` fetches the 16K file (about 260 MB). `--sky 4k` is smaller. `--sky none` skips the download. `--sky path\to\file.hdr` loads a local equirectangular HDR or image.
 
@@ -75,7 +81,7 @@ GPU time is a D3D11 timestamp around both eyes, read a couple of frames later. A
 
 ## Build
 
-The workflow above produces the exe. To build locally, from this folder, with Visual Studio 2022 and CMake:
+The [Windows workflow](https://github.com/no6969el/iracing-x3d-tuning/actions/workflows/vr-res-preview.yml) produces the exe. To build locally, from this folder, with Visual Studio 2022 and CMake:
 
 ```
 cmake -S . -B build -A x64

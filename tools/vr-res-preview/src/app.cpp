@@ -50,6 +50,7 @@ const char* kCsvHeader =
 
 struct Options {
     bool smoke = false;
+    bool screenshots = false;
     bool d3dDebug = false;
     bool help = false;
     float pct = 100.f;
@@ -270,6 +271,7 @@ bool ParseArgs(Options& opt) {
             return true;
         };
         if (a == L"--smoke") opt.smoke = true;
+        else if (a == L"--screenshots") { opt.smoke = true; opt.screenshots = true; }
         else if (a == L"--d3d-debug") opt.d3dDebug = true;
         else if (a == L"--help" || a == L"-h" || a == L"/?") opt.help = true;
         else if (a == L"--pct" || a == L"--scale") {
@@ -307,6 +309,7 @@ void PrintUsage() {
         "  --msaa <1|2|4|8>   starting MSAA (default 1)\n"
         "  --sky <8k|16k|4k|none|file>   skybox (default 8k, downloaded on first run)\n"
         "  --smoke            offscreen shader/scene check, no headset\n"
+        "  --screenshots      run smoke and export offscreen scene BMPs\n"
         "  --d3d-debug        D3D11 debug layer; its messages go to the startup log\n");
 }
 
@@ -1762,7 +1765,90 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-int Smoke() {
+// Export actual frames from the D3D11 renderer. This is an offscreen software
+// capture for documentation, not a headset benchmark.
+bool CapturePreviewFrames(Renderer& renderer, ID3D11Device* device,
+                          ID3D11DeviceContext* context, std::string& err) {
+    constexpr int width = 1600, height = 1000;
+    if (!renderer.Resize(width, height, 1, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, err)) return false;
+    D3D11_TEXTURE2D_DESC td{};
+    td.Width = width;
+    td.Height = height;
+    td.MipLevels = td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    td.SampleDesc.Count = 1;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ComPtr<ID3D11Texture2D> dest, stage;
+    ComPtr<ID3D11RenderTargetView> rtv;
+    if (FAILED(device->CreateTexture2D(&td, nullptr, &dest)) ||
+        FAILED(device->CreateRenderTargetView(dest.Get(), nullptr, &rtv))) {
+        err = "screenshot target failed";
+        return false;
+    }
+    td.BindFlags = 0;
+    td.Usage = D3D11_USAGE_STAGING;
+    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    if (FAILED(device->CreateTexture2D(&td, nullptr, &stage))) {
+        err = "screenshot staging failed";
+        return false;
+    }
+    const int scenes[] = {SceneSharp, SceneCharts, SceneTrack};
+    const wchar_t* names[] = {L"vr-preview-sharpness.bmp", L"vr-preview-charts.bmp", L"vr-preview-track.bmp"};
+    float proj[16];
+    MatProjectionD3D(proj, -0.96f, 0.96f, 0.6f, -0.6f, 0.05f, 800.f);
+    const float right[] = {1.f, 0.f, 0.f}, up[] = {0.f, 1.f, 0.f}, forward[] = {0.f, 0.f, -1.f};
+    for (int i = 0; i < 3; ++i) {
+        const float eye[] = {0.f, 0.f, i == 1 ? 0.8f : 0.f};
+        float view[16], vp[16];
+        MatTranslation(view, -eye[0], -eye[1], -eye[2]);
+        MatMul(vp, proj, view);
+        HudInfo hud;
+        hud.eyeW = hud.recW = width;
+        hud.eyeH = hud.recH = height;
+        hud.maxW = width; hud.maxH = height;
+        hud.scene = scenes[i];
+        std::snprintf(hud.notice, sizeof(hud.notice), "Offscreen capture - not a benchmark");
+        renderer.RenderVr(dest.Get(), rtv.Get(), vp, eye, right, up, forward, hud);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(stage.Get(), dest.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(context->Map(stage.Get(), 0, D3D11_MAP_READ, 0, &mapped))) {
+            err = "screenshot readback failed";
+            return false;
+        }
+        // Top-down 32-bit BMP (BGRA). Convert the renderer's RGBA bytes.
+        std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+        for (int y = 0; y < height; ++y) {
+            const auto* src = static_cast<const uint8_t*>(mapped.pData) + y * mapped.RowPitch;
+            auto* dst = pixels.data() + static_cast<size_t>(y) * width * 4;
+            for (int x = 0; x < width; ++x) {
+                dst[x * 4] = src[x * 4 + 2]; dst[x * 4 + 1] = src[x * 4 + 1];
+                dst[x * 4 + 2] = src[x * 4]; dst[x * 4 + 3] = 255;
+            }
+        }
+        context->Unmap(stage.Get(), 0);
+        BITMAPFILEHEADER fileHeader{};
+        BITMAPINFOHEADER info{};
+        fileHeader.bfType = 0x4d42;
+        fileHeader.bfOffBits = sizeof(fileHeader) + sizeof(info);
+        fileHeader.bfSize = fileHeader.bfOffBits + static_cast<DWORD>(pixels.size());
+        info.biSize = sizeof(info);
+        info.biWidth = width; info.biHeight = -height;
+        info.biPlanes = 1; info.biBitCount = 32;
+        info.biCompression = BI_RGB;
+        info.biSizeImage = static_cast<DWORD>(pixels.size());
+        FILE* f = _wfopen((ExeDir() + L"\\" + names[i]).c_str(), L"wb");
+        if (!f) { err = "screenshot output failed"; return false; }
+        bool ok = std::fwrite(&fileHeader, sizeof(fileHeader), 1, f) == 1 &&
+                  std::fwrite(&info, sizeof(info), 1, f) == 1 &&
+                  std::fwrite(pixels.data(), 1, pixels.size(), f) == pixels.size();
+        if (std::fclose(f) != 0) ok = false;
+        if (!ok) { err = "screenshot write failed"; return false; }
+    }
+    return true;
+}
+
+int Smoke(bool screenshots) {
     auto axis = [](double p) { return std::sqrt(p / 100.0); };
     if (std::fabs(axis(100.0) - 1.0) > 1e-9) {
         Print("pixel-percent scale failed the 100% check");
@@ -1926,6 +2012,11 @@ int Smoke() {
         renderer.Shutdown();
         return 1;
     }
+    if (screenshots && !CapturePreviewFrames(renderer, device.Get(), context.Get(), err)) {
+        Print(err);
+        renderer.Shutdown();
+        return 1;
+    }
     renderer.Shutdown();
     Print("smoke ok");
     return 0;
@@ -1945,7 +2036,7 @@ int main() {
     }
     if (opt.msaa != 1 && opt.msaa != 2 && opt.msaa != 4 && opt.msaa != 8) opt.msaa = 1;
     opt.pct = Clampf(opt.pct, 50.f, 400.f);
-    if (opt.smoke) return Smoke();
+    if (opt.smoke) return Smoke(opt.screenshots);
 
     App app;
     g_app = &app;
