@@ -23,18 +23,18 @@ function Start-VrResPreview {
         $msg = @"
 The VR resolution preview build is not in this folder yet.
 
-Download the Windows x64 artifact named vr-res-preview-win64 from the GitHub Actions workflow, unzip it, and put vr-res-preview.exe in:
+Download the free Windows x64 release ZIP, unzip it, and put its contents in:
 
 tools\vr-res-preview\dist\
 
 Start SteamVR first, with SteamVR as the active OpenXR runtime. Leave SteamVR's per-application resolution for vr-res-preview.exe at 100%. This test has its own scale control and does not change any PC setting.
 
-Open the Actions page now?
+Open the VR preview download page now?
 "@
         Add-Type -AssemblyName PresentationFramework -ErrorAction SilentlyContinue
         $answer = [System.Windows.MessageBox]::Show($msg, 'VR Resolution Preview', 'YesNo', 'Information')
         if ($answer -eq 'Yes') {
-            Start-Process 'https://github.com/no6969el/iracing-x3d-tuning/actions/workflows/vr-res-preview.yml'
+            Start-Process 'https://no6969el.github.io/iracing-x3d-tuning/vr-preview.html'
         }
         return
     }
