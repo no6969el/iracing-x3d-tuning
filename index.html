@@ -186,6 +186,7 @@
     <div style="margin-top:22px">
       <a class="btn" href="#do-it">Start the steps ↓</a>
       <a class="btn ghost" href="https://github.com/no6969el/iracing-x3d-tuning/archive/refs/heads/main.zip">⬇ Download the kit</a>
+      <a class="btn ghost" href="vr-preview.html">VR Resolution Preview →</a>
     </div>
     <div class="callout" style="margin-top:18px;text-align:left">
       <strong>Bonus: iRacing Tuner Mini</strong> — if you just want the baseline fixes and not the full troubleshooting flow, use <a href="output/Small-Tuning-Menu.ps1">output/Small-Tuning-Menu.ps1</a> or <a href="output/Start-Small-Tuning-Menu.bat">output/Start-Small-Tuning-Menu.bat</a>. It keeps the initial CPU check, then offers <strong>Optimize My PC</strong>, the before/after race routine, <strong>Defender Exclusions</strong>, and <strong>Guide Extras</strong>.
@@ -554,7 +555,7 @@
       <p><b>Fixes (each reversible):</b> Enable-GlobalTimerResolution (<code>GlobalTimerResolutionRequests=1</code> under <code>HKLM\...\Session Manager\kernel</code>), Set-GPU-IRQ-Affinity (DevicePolicy=4 + AssignmentSetOverride on the display adapter — NVIDIA, AMD or Intel), Set-NIC-USB-IRQ-Affinity (same, PCI NICs + USB hosts, spread over cores <b data-cpu="nic">17–19</b>), Add-Defender-Exclusions, Apply-Guide-Extras (USB suspend, Game Bar/DVR), Pre-Race-Quiet / Post-Race-Restore (Update/Search tasks + services, optional Defender realtime — needs Tamper Protection off), Repair-PerfCounters (lodctr /R both arches + WMIADAP), Enable-DiagnosticLogs.</p>
       <p><b>HAGS</b> (Hardware-Accelerated GPU Scheduling) is deliberately not scripted — it's a genuine toss-up on newer cards. Test both ways.</p>
       <p>Full inventory with admin flags: <span class="file">scripts\README.txt</span> · <a href="https://github.com/no6969el/iracing-x3d-tuning/tree/main/scripts">browse the source</a>.</p>
-      <p><b>Free VR resolution preview:</b> <span class="file">Start-Tuning-Menu.bat</span> → VR RESOLUTION PREVIEW. An OpenXR scene for headset render scales from 100% to 300% (SteamVR-style pixel percent), with MSAA and an A/B flip. Leave SteamVR's per-app resolution for <span class="file">vr-res-preview.exe</span> at 100%. The Windows build is the <span class="file">vr-res-preview-win64</span> Actions artifact; unzip it into <span class="file">tools\vr-res-preview\dist</span>. Controls are in that folder's README.</p>
+      <p><b>Free VR resolution preview:</b> <span class="file">Start-Tuning-Menu.bat</span> → VR RESOLUTION PREVIEW. An OpenXR scene for headset render scales from 100% to 300% (SteamVR-style pixel percent), with MSAA and an A/B flip. Leave SteamVR's per-app resolution for <span class="file">vr-res-preview.exe</span> at 100%. <a href="vr-preview.html">See real renderer screenshots and get the free Windows ZIP</a>; unzip it into <span class="file">tools\vr-res-preview\dist</span>. Controls are in that folder's README.</p>
     </div>
   </details>
 
